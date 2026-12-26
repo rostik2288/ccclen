@@ -1,5 +1,10 @@
 """Core logic for Cleaner. Kept independent from Android and Kivy for testing."""
 
+# ApplicationInfo flags from Android's PackageManager.
+FLAG_SYSTEM = 1
+FLAG_UPDATED_SYSTEM_APP = 128
+SYSTEM_APP_FLAGS = FLAG_SYSTEM | FLAG_UPDATED_SYSTEM_APP
+
 # These are review candidates only. Their presence does NOT mean that removal is safe.
 KNOWN_CANDIDATES = {
     "com.facebook.katana",
@@ -19,6 +24,15 @@ KNOWN_CANDIDATES = {
     "com.huawei.himovie.overseas",
     "com.huawei.gameassistant",
 }
+
+
+def is_system_application(application_flags):
+    """Treat factory-installed and updated system apps as system apps."""
+    try:
+        flags = int(application_flags)
+    except (TypeError, ValueError):
+        return False
+    return bool(flags & SYSTEM_APP_FLAGS)
 
 
 def classify_package(package_name, is_system):
