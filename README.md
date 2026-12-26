@@ -15,7 +15,7 @@ Cleaner is an Android app inventory and device-maintenance project. The first ta
 ## Privileged access status
 
 - Root: a limited Python adapter can probe root and contains only pm disable-user / pm enable operations. Those operations are **not connected to the application UI** yet.
-- Shizuku: binder detection only. The native UserService bridge and package operations are not implemented.
+- Shizuku: not integrated. The Shizuku API/UserService bridge is not bundled, so the app does not claim to detect or use Shizuku.
 - ADB: external computer-side tooling only; the APK does not run host ADB.
 
 Do not interpret a detected access method as proof that package operations are available in the UI.
@@ -28,7 +28,7 @@ The app does not silently remove, disable, or modify packages. System packages, 
 
 - cleaner_core.py: platform-independent classification and filtering.
 - main.py: Kivy UI and Android PackageManager integration.
-- privileged.py: restricted root adapter and Shizuku availability probe.
+- privileged.py: restricted root adapter and an explicit Shizuku-not-integrated status.
 - tests/: unit tests for classification, filtering, and privileged command validation.
 
 ## Android compatibility and build
