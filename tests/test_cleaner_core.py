@@ -32,11 +32,17 @@ class CleanerCoreTests(unittest.TestCase):
         self.assertEqual(classify_package("com.example.app", False)[0], "user")
 
     def test_filter_matching(self):
-        app = {"category": "system"}
+        app = {"category": "system", "enabled": True}
         self.assertTrue(matches_filter(app, "Все"))
         self.assertTrue(matches_filter(app, "Системные"))
         self.assertFalse(matches_filter(app, "Пользовательские"))
         self.assertFalse(matches_filter(app, "Кандидаты"))
+        self.assertFalse(matches_filter(app, "Отключённые"))
+
+    def test_disabled_app_filter(self):
+        app = {"category": "system", "enabled": False}
+        self.assertTrue(matches_filter(app, "Отключённые"))
+        self.assertFalse(matches_filter(app, "Системные"))
 
 
 if __name__ == "__main__":
