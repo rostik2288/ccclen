@@ -2,7 +2,7 @@
 import re
 import subprocess
 
-_PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$")
+_PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$")
 
 
 class BackendError(RuntimeError):
@@ -39,7 +39,7 @@ class RootBackend:
                                  timeout=20, check=False)
         except (OSError, subprocess.SubprocessError) as error:
             raise BackendError(str(error)) from error
-        output = ((result.stdout or "") + "\\n" + (result.stderr or "")).strip()
+        output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
         if result.returncode != 0:
             raise BackendError(output or f"Команда завершилась с кодом {result.returncode}")
         return output or "Команда выполнена"
