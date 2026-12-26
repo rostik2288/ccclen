@@ -47,6 +47,8 @@ def classify_package(package_name, is_system):
 def matches_filter(app, selected_filter):
     if selected_filter == "Все":
         return True
+    if selected_filter == "Отключённые":
+        return not app.get("enabled", True)
     mapping = {
         "Системные": "system",
         "Пользовательские": "user",
