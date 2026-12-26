@@ -119,7 +119,7 @@ class CleanerApp(App):
 
         self.filter = Spinner(
             text="Все",
-            values=("Все", "Системные", "Пользовательские", "Кандидаты"),
+            values=("Все", "Системные", "Пользовательские", "Кандидаты", "Отключённые"),
             size_hint_y=None, height=dp(44),
         )
         self.filter.bind(text=lambda *_: self.render_apps())
