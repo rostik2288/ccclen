@@ -5,7 +5,7 @@ Target device: Honor 8A, Android 9 (API 28).
 ## Current status
 
 - Root adapter: the Python module can probe root and contains a narrow allowlist of package-manager actions (enable and disable-user). It requires a working su binary and a user-granted root prompt. These operations are **not yet exposed in the app UI**.
-- Shizuku: binder availability probe only. No native Shizuku.UserService bridge, permission request flow, or package operations are bundled.
+- Shizuku: not integrated. The APK does not bundle the Shizuku client library, native UserService bridge, or permission request flow, so it cannot reliably detect or perform Shizuku operations.
 - ADB: development/desktop transport only. The APK cannot invoke the host computer's adb executable by itself. A future companion/transport or wireless-debugging implementation is required.
 
 ## Safety rules
@@ -28,7 +28,7 @@ These actions can break device features if used on essential packages. Test only
 
 ## Shizuku setup
 
-Install and start Shizuku, then pair/start it using its documented wireless debugging or root method. Grant Cleaner permission when requested. This version does not bundle the Shizuku API/UserService bridge; the Python probe can only succeed if the Java Shizuku class is available at runtime. Binder detection alone does not mean package operations are available.
+Install and start Shizuku, then pair/start it using its documented wireless debugging or root method. Grant Cleaner permission when requested. This version does not bundle the Shizuku API/UserService bridge. Installing Shizuku on the phone alone is not enough: Cleaner must also include the client library, permission flow, and native UserService implementation. Until then, the app reports Shizuku as unavailable.
 
 ## ADB setup
 
