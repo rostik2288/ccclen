@@ -10,7 +10,7 @@ orientation = portrait
 android.minapi = 24
 android.permissions = QUERY_ALL_PACKAGES
 android.accept_sdk_license = True
-android.archs = arm64-v8a, armeabi-v7a
+android.archs = armeabi-v7a
 
 [buildozer]
 log_level = 2
