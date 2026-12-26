@@ -27,6 +27,12 @@ jobs:
       - name: Install Buildozer
         run: pip install buildozer "cython<3.1" setuptools virtualenv
 
+      - name: Use stable build-tools only
+        run: |
+          F=$(python -c "import buildozer.targets.android as a; print(a.__file__)")
+          sed -i 's/sorted(available_v_build_tools)\[-1\]/max(v for v in available_v_build_tools if not v.is_prerelease)/' "$F"
+          grep -q is_prerelease "$F"
+
       - name: Build APK
         run: buildozer android debug
 
