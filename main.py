@@ -8,7 +8,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
-from cleaner_core import classify_package, matches_filter
+from cleaner_core import classify_package, is_system_application, matches_filter
 from privileged import access_status
 
 try:
@@ -28,7 +28,7 @@ def android_activity():
 
 
 def scan_installed_apps():
-    """Read installed/enabled app metadata. Does not change the device."""
+    """Read installed app metadata, including disabled apps. Does not change the device."""
     activity = android_activity()
     pm = activity.getPackageManager()
     installed = pm.getInstalledApplications(0)
@@ -38,7 +38,7 @@ def scan_installed_apps():
     for index in range(installed.size()):
         info = installed.get(index)
         package = str(info.packageName)
-        if package == own_package or not info.enabled:
+        if package == own_package:
             continue
 
         label = pm.getApplicationLabel(info)
@@ -47,12 +47,15 @@ def scan_installed_apps():
         except Exception:
             label = package
 
-        is_system = bool(info.flags & 1)  # ApplicationInfo.FLAG_SYSTEM
+        # Updated factory apps must not be offered as ordinary user apps.
+        is_system = is_system_application(info.flags)
+        enabled = bool(info.enabled)
         category, note = classify_package(package, is_system)
         apps.append({
             "name": label,
             "package": package,
             "is_system": is_system,
+            "enabled": enabled,
             "category": category,
             "note": note,
         })
@@ -77,7 +80,7 @@ def request_user_uninstall(package):
 
 class CleanerApp(App):
     def build(self):
-        self.title = "Чистильщик"
+        self.title = "Cleaner"
         self.apps = []
 
         root = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
@@ -90,7 +93,7 @@ class CleanerApp(App):
 
         self.summary = Label(
             text="Сканирование ещё не выполнено",
-            size_hint_y=None, height=dp(30), font_size=sp(13),
+            size_hint_y=None, height=dp(42), font_size=sp(12),
         )
         root.add_widget(self.summary)
 
@@ -152,9 +155,11 @@ class CleanerApp(App):
             self.apps = scan_installed_apps()
             system_count = sum(1 for app in self.apps if app["is_system"])
             candidate_count = sum(1 for app in self.apps if app["category"] == "candidate")
+            disabled_count = sum(1 for app in self.apps if not app["enabled"])
             self.summary.text = (
                 f"Найдено: {len(self.apps)}  •  Системных: {system_count}  "
-                f"•  Кандидатов на проверку: {candidate_count}"
+                f"•  Отключено: {disabled_count}\n"
+                f"Кандидатов на проверку: {candidate_count}"
             )
             self.render_apps()
         except Exception as error:
@@ -195,8 +200,9 @@ class CleanerApp(App):
                 markup=True, halign="left", valign="middle",
                 size_hint_y=None, height=dp(28), font_size=sp(15),
             ))
+            state = "Включено" if app["enabled"] else "Отключено"
             card.add_widget(Label(
-                text=f"{app['package']}\n{app['note']}",
+                text=f"{app['package']}\n{state} • {app['note']}",
                 halign="left", valign="middle",
                 size_hint_y=None, height=dp(48), font_size=sp(11),
             ))
@@ -208,7 +214,8 @@ class CleanerApp(App):
             )
             controls.add_widget(settings_button)
 
-            if not app["is_system"]:
+            # Updated system apps are classified as system and never get this action.
+            if not app["is_system"] and app["enabled"]:
                 uninstall_button = Button(text="Удалить…", font_size=sp(12))
                 uninstall_button.bind(
                     on_release=lambda _, package=app["package"]: request_user_uninstall(package)
