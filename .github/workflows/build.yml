@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -43,3 +47,4 @@ jobs:
         with:
           name: cleaner-apk
           path: bin/*.apk
+          if-no-files-found: error
