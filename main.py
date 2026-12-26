@@ -1,76 +1,200 @@
+"""Cleaner Android application entry point."""
 from kivy.app import App
 from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
-from kivy.uix.gridlayout import GridLayout
+from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
-from jnius import autoclass
+from kivy.uix.spinner import Spinner
+from kivy.uix.textinput import TextInput
 
-activity = autoclass("org.kivy.android.PythonActivity").mActivity
-Intent = autoclass("android.content.Intent")
-Settings = autoclass("android.provider.Settings")
-Uri = autoclass("android.net.Uri")
+from cleaner_core import classify_package, matches_filter
 
-# Предустановленный "шлак", который обычно можно отключить без последствий.
-# Добавляй сюда только то, в чём уверен.
-JUNK = {
-    "com.facebook.katana", "com.facebook.system",
-    "com.facebook.appmanager", "com.facebook.services",
-    "com.netflix.mediaclient", "com.netflix.partner.activation",
-    "com.linkedin.android", "com.microsoft.skydrive",
-    "com.google.android.videos", "com.google.android.apps.tachyon",
-    "flipboard.boxer.app", "com.booking",
-    # Honor / Huawei (EMUI)
-    "com.huawei.tips", "com.huawei.hifolder",
-    "com.huawei.himovie.overseas", "com.huawei.gameassistant",
-}
+try:
+    from jnius import autoclass
+    PythonActivity = autoclass("org.kivy.android.PythonActivity")
+    Intent = autoclass("android.content.Intent")
+    Uri = autoclass("android.net.Uri")
+    ANDROID_AVAILABLE = True
+except Exception:
+    ANDROID_AVAILABLE = False
 
 
-def load_apps():
+def android_activity():
+    if not ANDROID_AVAILABLE:
+        raise RuntimeError("Android API недоступен вне Android")
+    return PythonActivity.mActivity
+
+
+def scan_installed_apps():
+    """Read installed/enabled app metadata. Does not change the device."""
+    activity = android_activity()
     pm = activity.getPackageManager()
-    found = pm.getInstalledApplications(0)
-    result = []
-    for i in range(found.size()):
-        info = found.get(i)
-        package = info.packageName
-        if package == activity.getPackageName() or not info.enabled:
+    installed = pm.getInstalledApplications(0)
+    own_package = activity.getPackageName()
+    apps = []
+
+    for index in range(installed.size()):
+        info = installed.get(index)
+        package = str(info.packageName)
+        if package == own_package or not info.enabled:
             continue
+
         label = pm.getApplicationLabel(info)
-        if not isinstance(label, str):
-            label = label.toString()
-        if package in JUNK:
-            group, mark = 0, "МОЖНО УБРАТЬ"
-        elif info.flags & 1:  # FLAG_SYSTEM
-            group, mark = 2, "системное, осторожно"
-        else:
-            group, mark = 1, "установленное"
-        result.append((group, label.lower(), label, package, mark))
-    return sorted(result)
+        try:
+            label = str(label)
+        except Exception:
+            label = package
+
+        is_system = bool(info.flags & 1)  # ApplicationInfo.FLAG_SYSTEM
+        category, note = classify_package(package, is_system)
+        apps.append({
+            "name": label,
+            "package": package,
+            "is_system": is_system,
+            "category": category,
+            "note": note,
+        })
+
+    return sorted(apps, key=lambda item: item["name"].casefold())
 
 
-def open_settings(package):
-    action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-    activity.startActivity(Intent(action, Uri.parse("package:" + package)))
+def open_app_settings(package):
+    activity = android_activity()
+    intent = Intent("android.settings.APPLICATION_DETAILS_SETTINGS")
+    intent.setData(Uri.parse("package:" + package))
+    activity.startActivity(intent)
+
+
+def request_user_uninstall(package):
+    """Ask Android to show its normal uninstall confirmation for user apps."""
+    activity = android_activity()
+    intent = Intent(Intent.ACTION_DELETE)
+    intent.setData(Uri.parse("package:" + package))
+    activity.startActivity(intent)
 
 
 class CleanerApp(App):
     def build(self):
-        self.grid = GridLayout(cols=1, size_hint_y=None, spacing=dp(4))
-        self.grid.bind(minimum_height=self.grid.setter("height"))
-        scroll = ScrollView()
-        scroll.add_widget(self.grid)
+        self.title = "Чистильщик"
+        self.apps = []
+
+        root = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
+        header = Label(
+            text="CLEANER  •  АНАЛИЗ ПРИЛОЖЕНИЙ",
+            size_hint_y=None, height=dp(42),
+            font_size=sp(18), bold=True,
+        )
+        root.add_widget(header)
+
+        self.summary = Label(
+            text="Сканирование ещё не выполнено",
+            size_hint_y=None, height=dp(30), font_size=sp(13),
+        )
+        root.add_widget(self.summary)
+
+        self.search = TextInput(
+            hint_text="Поиск по названию или package name",
+            multiline=False, size_hint_y=None, height=dp(46),
+            font_size=sp(15),
+        )
+        self.search.bind(text=lambda *_: self.render_apps())
+        root.add_widget(self.search)
+
+        self.filter = Spinner(
+            text="Все",
+            values=("Все", "Системные", "Пользовательские", "Кандидаты"),
+            size_hint_y=None, height=dp(44),
+        )
+        self.filter.bind(text=lambda *_: self.render_apps())
+        root.add_widget(self.filter)
+
+        actions = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        scan_button = Button(text="Сканировать", font_size=sp(14))
+        scan_button.bind(on_release=lambda *_: self.refresh())
+        actions.add_widget(scan_button)
+        root.add_widget(actions)
+
+        self.scroll = ScrollView()
+        self.list_box = BoxLayout(
+            orientation="vertical", size_hint_y=None, spacing=dp(7),
+        )
+        self.list_box.bind(minimum_height=self.list_box.setter("height"))
+        self.scroll.add_widget(self.list_box)
+        root.add_widget(self.scroll)
+
         self.refresh()
-        return scroll
+        return root
 
     def refresh(self):
-        self.grid.clear_widgets()
-        for _, _, label, package, mark in load_apps():
-            button = Button(
-                text=f"{label}  ({mark})\n{package}",
-                size_hint_y=None, height=dp(72), font_size=sp(14),
-                halign="center",
+        try:
+            self.apps = scan_installed_apps()
+            system_count = sum(1 for app in self.apps if app["is_system"])
+            candidate_count = sum(1 for app in self.apps if app["category"] == "candidate")
+            self.summary.text = (
+                f"Найдено: {len(self.apps)}  •  Системных: {system_count}  "
+                f"•  Кандидатов на проверку: {candidate_count}"
             )
-            button.bind(on_release=lambda _, p=package: open_settings(p))
-            self.grid.add_widget(button)
+            self.render_apps()
+        except Exception as error:
+            self.summary.text = "Не удалось получить список приложений"
+            self.list_box.clear_widgets()
+            self.list_box.add_widget(Label(
+                text=f"Ошибка сканирования: {error}",
+                size_hint_y=None, height=dp(70),
+            ))
+
+    def render_apps(self):
+        if not hasattr(self, "list_box"):
+            return
+        self.list_box.clear_widgets()
+        query = self.search.text.strip().casefold()
+        selected_filter = self.filter.text
+
+        visible = [
+            app for app in self.apps
+            if matches_filter(app, selected_filter)
+            and (query in app["name"].casefold() or query in app["package"].casefold())
+        ]
+
+        if not visible:
+            self.list_box.add_widget(Label(
+                text="Ничего не найдено",
+                size_hint_y=None, height=dp(60),
+            ))
+            return
+
+        for app in visible:
+            card = BoxLayout(
+                orientation="vertical", padding=dp(8), spacing=dp(4),
+                size_hint_y=None, height=dp(132),
+            )
+            card.add_widget(Label(
+                text=f"[b]{app['name']}[/b]",
+                markup=True, halign="left", valign="middle",
+                size_hint_y=None, height=dp(28), font_size=sp(15),
+            ))
+            card.add_widget(Label(
+                text=f"{app['package']}\n{app['note']}",
+                halign="left", valign="middle",
+                size_hint_y=None, height=dp(48), font_size=sp(11),
+            ))
+
+            controls = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+            settings_button = Button(text="Управление", font_size=sp(12))
+            settings_button.bind(
+                on_release=lambda _, package=app["package"]: open_app_settings(package)
+            )
+            controls.add_widget(settings_button)
+
+            if not app["is_system"]:
+                uninstall_button = Button(text="Удалить…", font_size=sp(12))
+                uninstall_button.bind(
+                    on_release=lambda _, package=app["package"]: request_user_uninstall(package)
+                )
+                controls.add_widget(uninstall_button)
+            card.add_widget(controls)
+            self.list_box.add_widget(card)
 
     def on_pause(self):
         return True
@@ -79,4 +203,5 @@ class CleanerApp(App):
         self.refresh()
 
 
-CleanerApp().run()
+if __name__ == "__main__":
+    CleanerApp().run()
