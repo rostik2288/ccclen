@@ -23,8 +23,13 @@ class RootBackend:
 
     def available(self):
         try:
-            result = self.runner(["su", "-c", "id"], capture_output=True,
-                                 text=True, timeout=5, check=False)
+            result = self.runner(
+                ["su", "-c", "id"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
             return result.returncode == 0 and "uid=0" in (result.stdout or "")
         except (OSError, subprocess.SubprocessError):
             return False
@@ -33,15 +38,24 @@ class RootBackend:
         package_name = validate_package_name(package_name)
         if action not in ("enable", "disable-user"):
             raise ValueError("Операция не разрешена")
+
         command = ["su", "-c", f"pm {action} --user 0 {package_name}"]
         try:
-            result = self.runner(command, capture_output=True, text=True,
-                                 timeout=20, check=False)
+            result = self.runner(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
         except (OSError, subprocess.SubprocessError) as error:
             raise BackendError(str(error)) from error
+
         output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
         if result.returncode != 0:
-            raise BackendError(output or f"Команда завершилась с кодом {result.returncode}")
+            raise BackendError(
+                output or f"Команда завершилась с кодом {result.returncode}"
+            )
         return output or "Команда выполнена"
 
     def disable(self, package_name):
@@ -52,32 +66,30 @@ class RootBackend:
 
 
 class ShizukuBackend:
-    """Detection only until the native Java UserService bridge is bundled."""
+    """Explicitly unavailable until the native Shizuku API/UserService is bundled."""
     name = "shizuku"
 
     def available(self):
-        try:
-            from jnius import autoclass
-            shizuku = autoclass("rikka.shizuku.Shizuku")
-            return bool(shizuku.pingBinder())
-        except Exception:
-            return False
+        # The Shizuku client library is not part of this APK. Merely having the
+        # Shizuku app installed on the device does not expose its Java classes.
+        return False
 
     def status(self):
-        if self.available():
-            return "Shizuku обнаружен; исполнитель UserService ещё не подключён"
-        return "Shizuku не обнаружен или разрешение не выдано"
+        return "Shizuku не подключён: native API/UserService bridge не встроен"
 
 
 def access_status():
-    root = RootBackend()
+    root_ok = RootBackend().available()
     shizuku = ShizukuBackend()
-    root_ok = root.available()
     shizuku_ok = shizuku.available()
+
+    if root_ok:
+        message = "Root обнаружен; управление пакетами пока не подключено к интерфейсу"
+    else:
+        message = shizuku.status()
+
     return {
         "root": root_ok,
         "shizuku": shizuku_ok,
-        "message": ("Root доступен" if root_ok else
-                    shizuku.status() if shizuku_ok else
-                    "Нет подтверждённого привилегированного доступа"),
+        "message": message,
     }
