@@ -9,6 +9,7 @@ from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
 from cleaner_core import classify_package, matches_filter
+from privileged import access_status
 
 try:
     from jnius import autoclass
@@ -93,6 +94,18 @@ class CleanerApp(App):
         )
         root.add_widget(self.summary)
 
+        self.access_label = Label(
+            text="Привилегированный доступ: не проверен",
+            size_hint_y=None, height=dp(34), font_size=sp(12),
+        )
+        root.add_widget(self.access_label)
+        access_button = Button(
+            text="Проверить Root / Shizuku",
+            size_hint_y=None, height=dp(42), font_size=sp(13),
+        )
+        access_button.bind(on_release=lambda *_: self.check_access())
+        root.add_widget(access_button)
+
         self.search = TextInput(
             hint_text="Поиск по названию или package name",
             multiline=False, size_hint_y=None, height=dp(46),
@@ -125,6 +138,14 @@ class CleanerApp(App):
 
         self.refresh()
         return root
+
+    def check_access(self):
+        self.access_label.text = "Проверка доступа…"
+        try:
+            status = access_status()
+            self.access_label.text = status["message"]
+        except Exception as error:
+            self.access_label.text = f"Проверка не удалась: {error}"
 
     def refresh(self):
         try:
