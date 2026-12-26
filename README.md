@@ -4,28 +4,39 @@ Cleaner is an Android app inventory and device-maintenance project. The first ta
 
 ## Current implementation
 
-- Lists enabled installed applications using Android PackageManager.
-- Shows package names and distinguishes system from user-installed apps.
+- Lists installed applications through Android PackageManager.
+- Shows package names and distinguishes factory system apps, updated system apps, and ordinary user apps.
+- Includes disabled applications in the inventory and displays their enabled/disabled state.
 - Marks a small list of known packages as **review candidates**, never as guaranteed-safe removals.
 - Supports search and category filtering.
 - Opens Android's application details page.
-- Requests normal Android uninstall confirmation for user-installed apps only.
+- Requests normal Android uninstall confirmation for enabled user-installed apps only.
+
+## Privileged access status
+
+- Root: a limited Python adapter can probe root and contains only pm disable-user / pm enable operations. Those operations are **not connected to the application UI** yet.
+- Shizuku: binder detection only. The native UserService bridge and package operations are not implemented.
+- ADB: external computer-side tooling only; the APK does not run host ADB.
+
+Do not interpret a detected access method as proof that package operations are available in the UI.
 
 ## Safety model
 
-The app does not silently remove, disable, or modify packages. System packages are never offered the ordinary uninstall action. Candidate classification is advisory and must not be interpreted as a safety guarantee. Before any future privileged action, Cleaner must show the exact package, explain consequences, and require explicit confirmation.
+The app does not silently remove, disable, or modify packages. System packages, including updated system apps, are never offered the ordinary uninstall action. Candidate classification is advisory and must not be interpreted as a safety guarantee. Any future privileged action must show the exact package and action, require explicit confirmation, and retain a tested restore path.
 
-## Planned architecture
+## Architecture
 
-- `cleaner_core.py`: platform-independent classification and filtering.
-- `main.py`: Kivy UI and Android PackageManager integration.
-- Future adapters: ADB/Shizuku and root, isolated behind a privileged-action interface.
-- Future storage analyzer: scoped storage / Storage Access Framework; no broad deletion.
+- cleaner_core.py: platform-independent classification and filtering.
+- main.py: Kivy UI and Android PackageManager integration.
+- privileged.py: restricted root adapter and Shizuku availability probe.
+- tests/: unit tests for classification, filtering, and privileged command validation.
 
-## Android permissions and compatibility
+## Android compatibility and build
 
-The current build requests `QUERY_ALL_PACKAGES` to inventory installed packages. Android and app-store distribution policies may restrict this permission. The initial minimum API is 24; Android 9 / API 28 is in scope.
+- Minimum Android API: 24; first device target: Honor 8A / Android 9 (API 28).
+- Build SDK: API 36; NDK: 29.
+- QUERY_ALL_PACKAGES is requested to inventory installed packages. Distribution through app stores may be subject to package-visibility policy review.
+- Buildozer uses the python-for-android develop branch to avoid a known dependency-install failure in the current master branch.
+- GitHub Actions runs unit tests and builds a debug APK artifact.
 
-## Build
-
-The GitHub Actions workflow builds a debug APK with Buildozer and uploads it as an artifact. This repository does not yet implement privileged debloating, cache clearing, or automatic junk-file deletion.
+The project does not yet implement Shizuku package operations, ADB transport inside the APK, cache clearing, or automatic junk-file deletion.
